@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "context-hud": {
+      "command": "C:\\Users\\JDK\\.gemini\\config\\plugins\\antigravity-context-hud\\context_hud_mcp.exe",
+      "args": [],
+      "tools": {
+        "context_hud_get_active": { "eager": true },
+        "context_hud_list_chats": { "eager": true },
+        "context_hud_set_focus": { "eager": true },
+        "context_hud_status": { "eager": true }
+      }
+    }
+  }
+}

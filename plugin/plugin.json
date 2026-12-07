@@ -1,0 +1,7 @@
+{
+  "name": "antigravity-context-hud",
+  "displayName": "Context HUD (180K Live)",
+  "description": "Contador de tokens de contexto en vivo (barra flotante y panel auxiliar) para no sobrepasar el límite de 180,000 tokens en Antigravity. Avisa en 180K en todos los chats/proyectos activos aunque no estén seleccionados, y auto-compacta con la skill LIN /compact (motor lin_compact_rs incluido) en la ventana del proyecto correcto.",
+  "version": "0.2.0",
+  "author": "Juvenal Hernández Córdova (JDK)"
+}

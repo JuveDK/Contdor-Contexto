@@ -1,0 +1,57 @@
+{
+  "context-hud-live": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "context_hud_hook.exe",
+        "timeout": 3
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "context_hud_hook.exe",
+        "timeout": 3
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "context_hud_hook.exe",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "context_hud_hook.exe",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "context_hud_hook.exe",
+        "timeout": 3
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "context_hud_hook.exe",
+        "timeout": 3
+      }
+    ]
+  }
+}
