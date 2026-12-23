@@ -4,8 +4,8 @@
 pub mod renderer;
 
 use crate::autocompact::{
-    begin_compact_bypass, clear_compact_state, execute_lin_compaction_pipeline,
-    request_manual_pause, sync_enabled as sync_auto_compact_enabled, user_idle_ms, UiaSession,
+    begin_compact_bypass, clear_compact_state,
+    sync_enabled as sync_auto_compact_enabled, user_idle_ms, UiaSession,
     COMPACT_BYPASS_TTL_MS,
 };
 use crate::config::{AutoFollowMode, HudConfig};
@@ -1762,29 +1762,19 @@ fn spawn_compact_worker(spec: CompactJobSpec) {
             }
         };
 
-        // Determinar si el agente estaba trabajando y fue interrumpido para decidir si enviar
-        // "continúa retomando donde quedaste" tras la compactación.
+        // Si el agente estaba trabajando (pausado por PreInvocation, en ejecución o con Cancel activo),
+        // detenerlo limpiamente y reanudar automáticamente al terminar `/compact`.
         let cancel_present_initial = uia.is_cancel_button_present(ag_hwnd);
-        let was_busy = if spec.already_paused_by_hook {
-            true
-        } else {
-            spec.known_running || cancel_present_initial
-        };
+        let was_busy = spec.already_paused_by_hook || spec.known_running || cancel_present_initial;
         let mut resume_after_compact = was_busy;
 
-        // 1. Si estaba trabajando, detenerlo de inmediato (PreInvocation + Cancel / Ctrl+D) antes de enviar `/compact`.
         if was_busy {
             set_phase(CompactPhase::WaitingStop);
-            if !spec.already_paused_by_hook && !spec.conv_id.is_empty() {
-                request_manual_pause(&spec.conv_id);
-            }
-
             let max_stop_wait = if spec.already_paused_by_hook {
                 std::time::Duration::from_secs(8)
             } else {
                 std::time::Duration::from_secs(10)
             };
-
             if uia.is_cancel_button_present(ag_hwnd)
                 && let Err(e) = uia.stop_running_agent(
                     ag_hwnd,
@@ -2611,7 +2601,7 @@ fn find_antigravity_window() -> Option<(HWND, RECT)> {
 
 unsafe fn refresh_visuals_and_alerts(ctx: &mut WindowCtx) {
     let mut new_target: Option<(String, String)> = None;
-    let (alert_payload, compact_notice, extra_alert) = {
+    let (alert_payload, compact_notice, extra_alert, auto_compact_specs) = {
         let mut guard = ctx.shared.lock().unwrap();
         let notice = guard.compact_notice.take();
         let target_id = if guard.config.auto_follow {
@@ -2648,6 +2638,8 @@ unsafe fn refresh_visuals_and_alerts(ctx: &mut WindowCtx) {
         } else {
             None
         };
+        let auto_compact_on = guard.config.auto_compact_180k;
+        let mut auto_compact_specs: Vec<CompactJobSpec> = Vec::new();
         // Avisos para TODOS los chats activos (no solo el seleccionado/sensado).
         let mut extra: Option<(String, String)> = None;
         if alert_enabled {
@@ -2660,6 +2652,23 @@ unsafe fn refresh_visuals_and_alerts(ctx: &mut WindowCtx) {
                 let total = m.exact_context_tokens();
                 let limit = m.real_limit_tokens();
                 if total >= limit {
+                    if auto_compact_on && !m.alerted_180k {
+                        auto_compact_specs.push(CompactJobSpec {
+                            hwnd_raw: ctx.hwnd.0 as isize,
+                            shared: Arc::clone(&ctx.shared),
+                            signals: Arc::clone(&ctx.signals),
+                            conv_id: m.conversation_id.clone(),
+                            workspace: m.workspace.clone(),
+                            title: m.title.clone(),
+                            transcript_path: m.transcript_path.clone(),
+                            baseline_checkpoint: m.checkpoint_count,
+                            baseline_tokens: total,
+                            manual: false,
+                            known_running: m.is_running,
+                            already_paused_by_hook: false,
+                            queued_at_ms: 0,
+                        });
+                    }
                     m.alerted_180k = true;
                     let name = if !m.title.is_empty() { m.title.clone() } else if !m.workspace.is_empty() { m.workspace.clone() } else { format!("Chat {}", m.short_id()) };
                     let model = m.display_model_name();
@@ -2677,8 +2686,11 @@ unsafe fn refresh_visuals_and_alerts(ctx: &mut WindowCtx) {
                 }
             }
         }
-        (payload, notice, extra)
+        (payload, notice, extra, auto_compact_specs)
     };
+    for spec in auto_compact_specs {
+        spawn_compact_worker(spec);
+    }
 
     if (compact_notice.is_some() || extra_alert.is_some() || alert_payload.as_ref().is_some_and(|p| p.5)) && new_target.is_some() {
         ctx.balloon_target = new_target;

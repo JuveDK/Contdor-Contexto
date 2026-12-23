@@ -226,7 +226,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 const fmtK = (n) => n ? (Math.round(n / 1000) + 'K') : '?';
 const params = new URLSearchParams(location.search);
 function colorFor(total, lim, crit) {
-  const realLim = Math.max(1, Number(lim || 180000));
+  const realLim = Math.max(1, Number(lim || 450000));
   const critLim = Math.max(realLim + 1, Number(crit || 200000));
   if (total >= critLim) return '#ef4444';
   if (total >= realLim) return '#f97316';
@@ -246,7 +246,7 @@ async function poll() {
       if (a) {
         const total = a.input_tokens + a.cache_read_tokens;
         const live = total + (a.pending_tokens_est || 0);
-        const lim = Number(a.realRetentionTokens || data.retentionLimit || 180000);
+        const lim = Number(a.realRetentionTokens || data.retentionLimit || 450000);
         const crit = Number(a.criticalTokens || data.compactThreshold || 200000);
         const pct = Math.min(100, (total / lim) * 100);
         const livePct = Math.min(100, (live / lim) * 100);
@@ -273,7 +273,7 @@ async function poll() {
       const list = document.getElementById('recent-list');
       list.innerHTML = (data.recent || []).map(c => {
         const t = c.input_tokens + c.cache_read_tokens;
-        const cLim = Number(c.realRetentionTokens || 180000);
+        const cLim = Number(c.realRetentionTokens || 450000);
         const cCrit = Number(c.criticalTokens || 200000);
         return '<div class="chat-item"><span>' + (c.title || c.conversation_id.slice(0,8)).replace(/</g,'&lt;') +
           '</span><b style="color:' + colorFor(t, cLim, cCrit) + ';font-family:monospace;">' + fmt(t) + '/' + fmtK(cLim) + '</b></div>';

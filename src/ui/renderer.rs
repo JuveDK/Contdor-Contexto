@@ -476,7 +476,7 @@ impl D2dRenderer {
                 None => (
                     "Sin chat activo".to_string(),
                     "Esperando actividad de Antigravity…".to_string(),
-                    "0 / 180K".to_string(),
+                    format!("0 / {}", compact_k(crate::model::RETENTION_LIMIT_TOKENS)),
                     "0.0%".to_string(),
                     0,
                 ),

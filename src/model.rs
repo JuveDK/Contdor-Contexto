@@ -4,11 +4,11 @@ use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Límite máximo de retención configurado por el usuario (180,000 tokens).
-pub const RETENTION_LIMIT_TOKENS: u64 = 180_000;
+pub const RETENTION_LIMIT_TOKENS: u64 = 450_000;
 /// Umbral de compactación recomendada en protocolo LIN.
-pub const COMPACT_THRESHOLD_TOKENS: u64 = 200_000;
+pub const COMPACT_THRESHOLD_TOKENS: u64 = 480_000;
 /// Umbral aproximado donde Antigravity auto-compacta en prosa.
-pub const AUTO_COMPACT_THRESHOLD_TOKENS: u64 = 250_000;
+pub const AUTO_COMPACT_THRESHOLD_TOKENS: u64 = 500_000;
 
 /// Perfil de capacidad efectiva real, umbral crítico y tope oculto de Antigravity por modelo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,39 +147,66 @@ pub fn model_profile(model_name: &str) -> ModelContextProfile {
             api_cap_tokens: 1_048_576,
         };
     }
+    if m.contains("gemini-4-neon") {
+        return ModelContextProfile {
+            display_name: "Gemini 4 Neon",
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
+            api_cap_tokens: 1_048_576,
+        };
+    }
+    if m.contains("gemini-4-helium") {
+        return ModelContextProfile {
+            display_name: "Gemini 4 Helium",
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
+            api_cap_tokens: 1_048_576,
+        };
+    }
     if m.contains("gemini-4-hydrogen") {
         return ModelContextProfile {
             display_name: "Gemini 4 Hydrogen",
-            real_retention_tokens: 180_000,
-            critical_tokens: 216_000,
-            ag_cap_tokens: 256_000,
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
             api_cap_tokens: 1_048_576,
         };
     }
     if m.contains("gemini-4-argon") {
         return ModelContextProfile {
             display_name: "Gemini 4 Argon",
-            real_retention_tokens: 180_000,
-            critical_tokens: 216_000,
-            ag_cap_tokens: 256_000,
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
             api_cap_tokens: 1_048_576,
         };
     }
     if m.contains("gemini-4-carbon") {
         return ModelContextProfile {
             display_name: "Gemini 4 Carbon",
-            real_retention_tokens: 180_000,
-            critical_tokens: 216_000,
-            ag_cap_tokens: 256_000,
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
+            api_cap_tokens: 1_048_576,
+        };
+    }
+    if m.contains("orchestrator") {
+        return ModelContextProfile {
+            display_name: "Orchestrator",
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
             api_cap_tokens: 1_048_576,
         };
     }
     if m.contains("gemini-4") {
         return ModelContextProfile {
             display_name: "Gemini 4",
-            real_retention_tokens: 180_000,
-            critical_tokens: 216_000,
-            ag_cap_tokens: 256_000,
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
             api_cap_tokens: 1_048_576,
         };
     }
@@ -204,27 +231,27 @@ pub fn model_profile(model_name: &str) -> ModelContextProfile {
     if m.contains("claude-opus-5-5") || m.contains("claude-opus-5.5") {
         return ModelContextProfile {
             display_name: "Claude Opus 5.5",
-            real_retention_tokens: 180_000,
-            critical_tokens: 210_000,
-            ag_cap_tokens: 250_000,
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
             api_cap_tokens: 1_000_000,
         };
     }
     if m.contains("claude-sonnet-5-5") || m.contains("claude-sonnet-5.5") {
         return ModelContextProfile {
             display_name: "Claude Sonnet 5.5",
-            real_retention_tokens: 180_000,
-            critical_tokens: 210_000,
-            ag_cap_tokens: 250_000,
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
             api_cap_tokens: 1_000_000,
         };
     }
     if m.contains("claude-opus-4-8") || m.contains("claude-opus-4.8") {
         return ModelContextProfile {
             display_name: "Claude Opus 4.8",
-            real_retention_tokens: 180_000,
-            critical_tokens: 210_000,
-            ag_cap_tokens: 250_000,
+            real_retention_tokens: 450_000,
+            critical_tokens: 480_000,
+            ag_cap_tokens: 512_000,
             api_cap_tokens: 1_000_000,
         };
     }
@@ -277,7 +304,7 @@ pub fn model_profile(model_name: &str) -> ModelContextProfile {
         display_name: "Estándar (sin modelo)",
         real_retention_tokens: RETENTION_LIMIT_TOKENS,
         critical_tokens: COMPACT_THRESHOLD_TOKENS,
-        ag_cap_tokens: 256_000,
+        ag_cap_tokens: 512_000,
         api_cap_tokens: 0,
     }
 }
@@ -395,7 +422,7 @@ impl PressureLevel {
             Self::Critical200K
         } else if total >= warn_limit {
             Self::Warn180K
-        } else if pct_of_real >= 0.83 {
+        } else if pct_of_real >= 0.7777 {
             Self::Approaching
         } else if pct_of_real >= 0.55 {
             Self::Moderate
@@ -666,7 +693,7 @@ mod tests {
         assert_eq!(PressureLevel::from_tokens(50_000), PressureLevel::Safe);
         assert_eq!(PressureLevel::from_tokens(135_000), PressureLevel::Moderate);
         assert_eq!(PressureLevel::from_tokens(170_000), PressureLevel::Approaching);
-        assert_eq!(PressureLevel::from_tokens(180_000), PressureLevel::Warn180K);
+        assert_eq!(PressureLevel::from_tokens(450_000), PressureLevel::Warn180K);
         assert_eq!(PressureLevel::from_tokens(205_000), PressureLevel::Critical200K);
     }
 
@@ -680,7 +707,7 @@ mod tests {
     fn test_model_profiles_and_per_model_pressure() {
         let h4 = model_profile("gemini-4-hydrogen-xhigh");
         assert_eq!(h4.display_name, "Gemini 4 Hydrogen");
-        assert_eq!(h4.real_retention_tokens, 180_000);
+        assert_eq!(h4.real_retention_tokens, 450_000);
         assert_eq!(h4.ag_cap_tokens, 256_000);
         assert_eq!(h4.api_cap_tokens, 1_048_576);
 
@@ -706,8 +733,8 @@ mod tests {
         assert_eq!(metrics.scale_max_tokens(), 128_000);
 
         metrics.model = "gemini-4-hydrogen-xhigh".to_string();
-        assert_eq!(metrics.real_limit_tokens(), 180_000);
+        assert_eq!(metrics.real_limit_tokens(), 450_000);
         assert_eq!(metrics.pressure(), PressureLevel::Moderate);
-        assert_eq!(metrics.scale_max_tokens(), 180_000);
+        assert_eq!(metrics.scale_max_tokens(), 450_000);
     }
 }

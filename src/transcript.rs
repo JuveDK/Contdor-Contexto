@@ -22,6 +22,8 @@ struct RawTranscriptLine {
     #[serde(default)]
     status: Option<String>,
     #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
     content: Option<String>,
     #[serde(default)]
     tool_calls: Option<serde_json::Value>,
@@ -160,6 +162,11 @@ impl TranscriptCursor {
             .max(ev.step_index.map(|i| i + 1).unwrap_or(self.metrics.step_count + 1));
 
         let step_type = ev.step_type.as_deref().unwrap_or("");
+        if let Some(m) = ev.model.as_deref().map(str::trim)
+            && !m.is_empty()
+        {
+            self.metrics.model = m.to_string();
+        }
         if step_type == "USER_INPUT" && self.metrics.title.is_empty()
             && let Some(content) = ev.content.as_deref()
         {
