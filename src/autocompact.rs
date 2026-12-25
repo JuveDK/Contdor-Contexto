@@ -27,8 +27,9 @@ use windows::Win32::UI::Accessibility::{
     CUIAutomation, ExpandCollapseState_Expanded, IUIAutomation, IUIAutomationElement,
     IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern, IUIAutomationTextPattern,
     IUIAutomationValuePattern, TreeScope_Descendants, UIA_ButtonControlTypeId,
-    UIA_ControlTypePropertyId, UIA_ExpandCollapsePatternId, UIA_InvokePatternId,
-    UIA_NamePropertyId, UIA_TextControlTypeId, UIA_TextPatternId, UIA_ValuePatternId,
+    UIA_ComboBoxControlTypeId, UIA_ControlTypePropertyId, UIA_ExpandCollapsePatternId,
+    UIA_InvokePatternId, UIA_NamePropertyId, UIA_TextControlTypeId, UIA_TextPatternId,
+    UIA_ValuePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetLastInputInfo, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
@@ -389,12 +390,59 @@ impl UiaSession {
         // SAFETY: Consultas COM UIA de solo lectura sobre el árbol de accesibilidad de `hwnd`.
         unsafe {
             let root = self.uia.ElementFromHandle(hwnd).ok()?;
-            let name_var = VARIANT::from("Message input");
-            let cond = self
-                .uia
-                .CreatePropertyCondition(UIA_NamePropertyId, &name_var)
-                .ok()?;
-            root.FindFirst(TreeScope_Descendants, &cond).ok()
+
+            // 1) Búsqueda estructural agnóstica al idioma: el compositor de Antigravity es un
+            //    `div[role="combobox" contenteditable="true"]` (`ControlType.ComboBox`, focusable,
+            //    habilitado y con clase `cursor-text`). Funciona en cualquier idioma (ES, EN, RU, etc.).
+            let cb_var = VARIANT::from(UIA_ComboBoxControlTypeId.0);
+            if let Ok(cond) = self.uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &cb_var)
+                && let Ok(arr) = root.FindAll(TreeScope_Descendants, &cond)
+                && let Ok(len) = arr.Length()
+            {
+                let mut fallback: Option<(i32, IUIAutomationElement)> = None;
+                for i in 0..len {
+                    let Ok(el) = arr.GetElement(i) else {
+                        continue;
+                    };
+                    let enabled = el.CurrentIsEnabled().map(|b| b.as_bool()).unwrap_or(false);
+                    let focusable = el
+                        .CurrentIsKeyboardFocusable()
+                        .map(|b| b.as_bool())
+                        .unwrap_or(false);
+                    let Ok(rect) = el.CurrentBoundingRectangle() else {
+                        continue;
+                    };
+                    let w = rect.right - rect.left;
+                    let h = rect.bottom - rect.top;
+                    if !enabled || !focusable || w < 120 || h < 16 {
+                        continue;
+                    }
+                    let cls = el
+                        .CurrentClassName()
+                        .map(|b| b.to_string())
+                        .unwrap_or_default();
+                    if cls.contains("cursor-text") {
+                        return Some(el);
+                    }
+                    if fallback.as_ref().is_none_or(|(best_y, _)| rect.top > *best_y) {
+                        fallback = Some((rect.top, el));
+                    }
+                }
+                if let Some((_, el)) = fallback {
+                    return Some(el);
+                }
+            }
+
+            // 2) Respaldo secundario por nombre accesible conocido.
+            for label in ["Message input", "Entrada de mensaje"] {
+                let name_var = VARIANT::from(label);
+                if let Ok(cond) = self.uia.CreatePropertyCondition(UIA_NamePropertyId, &name_var)
+                    && let Ok(el) = root.FindFirst(TreeScope_Descendants, &cond)
+                {
+                    return Some(el);
+                }
+            }
+            None
         }
     }
 
@@ -412,9 +460,18 @@ impl UiaSession {
     /// Lee el texto visible de `Message input` combinando `ValuePattern`, `TextPattern` e hijos `Text`,
     /// filtrando los placeholders nativos (`"Message input"`, `"Ask anything..."`).
     pub fn read_effective_input_text(&self, el: &IUIAutomationElement) -> String {
+        let own_name = unsafe {
+            el.CurrentName()
+                .map(|b| b.to_string().trim().to_ascii_lowercase())
+                .unwrap_or_default()
+        };
+        let is_placeholder_or_self = |s: &str| {
+            let low = s.trim().to_ascii_lowercase();
+            is_input_placeholder(&low) || (!own_name.is_empty() && low == own_name)
+        };
         if let Some(val) = self.read_value(el) {
             let trimmed = val.trim();
-            if !trimmed.is_empty() && !is_input_placeholder(trimmed) {
+            if !trimmed.is_empty() && !is_placeholder_or_self(trimmed) {
                 return trimmed.to_string();
             }
         }
@@ -426,7 +483,7 @@ impl UiaSession {
             {
                 let txt = bstr.to_string();
                 let trimmed = txt.trim();
-                if !trimmed.is_empty() && !is_input_placeholder(trimmed) {
+                if !trimmed.is_empty() && !is_placeholder_or_self(trimmed) {
                     return trimmed.to_string();
                 }
             }
@@ -445,7 +502,7 @@ impl UiaSession {
                     {
                         let s = name.to_string();
                         let t = s.trim();
-                        if !t.is_empty() && !is_input_placeholder(t) {
+                        if !t.is_empty() && !is_placeholder_or_self(t) {
                             parts.push(t.to_string());
                         }
                     }
@@ -1067,17 +1124,21 @@ fn click_element_center(el: &IUIAutomationElement) -> bool {
     }
 }
 
-/// Reconoce los textos placeholder nativos de la caja `Message input` de Antigravity.
+/// Reconoce los textos placeholder nativos de la caja `Message input` / `Entrada de mensaje` de Antigravity.
 pub fn is_input_placeholder(text: &str) -> bool {
     let low = text.trim().to_ascii_lowercase();
     low.is_empty()
         || low == "message input"
+        || low == "entrada de mensaje"
         || low.starts_with("ask anything")
+        || low.starts_with("pregunta")
         || low.contains("@ to mention")
+        || low.contains("@ para mencionar")
         || low.contains("/ for actions")
+        || low.contains("/ para acciones")
 }
 
-/// Reconoce botones de envío (`Send` / `Submit`) del compositor de Antigravity.
+/// Reconoce botones de envío (`Send` / `Submit` / `Enviar`) del compositor de Antigravity.
 pub fn is_send_button_name(name: &str) -> bool {
     let low = name.trim().to_ascii_lowercase();
     low == "send"
@@ -1085,6 +1146,8 @@ pub fn is_send_button_name(name: &str) -> bool {
         || low.starts_with("send (")
         || low == "submit"
         || low == "enviar"
+        || low == "enviar mensaje"
+        || low.starts_with("enviar (")
 }
 
 const DEFAULT_LIN_COMPACT_EXE: &str = r"D:\RustBuildCache\target\release\lin_compact_rs.exe";
